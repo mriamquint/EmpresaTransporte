@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <!-- Tipos reutilizables -->
+  <xs:simpleType name="EstadoPaqueteType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="REGISTRADO"/>
+      <xs:enumeration value="EN_TRANSITO"/>
+      <xs:enumeration value="ENTREGADO"/>
+      <xs:enumeration value="DEVUELTO"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TipoEventoType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="RECEPCION"/>
+      <xs:enumeration value="DESPACHO"/>
+      <xs:enumeration value="EN_RUTA"/>
+      <xs:enumeration value="ENTREGA"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="PesoValorType">
+    <xs:restriction base="xs:decimal">
+      <xs:minExclusive value="0"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Flujo Principal -->
+  <xs:element name="empresaTransporte">
+    <xs:complexType>
+      <xs:sequence>
+
+        <xs:element name="clientes" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="cliente" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="nombre" type="xs:string"/>
+                    <xs:element name="ci" type="xs:string"/>
+                    <xs:element name="direccion">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="calle" type="xs:string"/>
+                          <xs:element name="ciudad" type="xs:string"/>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                    <xs:element name="telefono" type="xs:string"/>
+                  </xs:sequence>
+                  <xs:attribute name="id" type="xs:ID" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="rutas" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="ruta" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="origen" type="xs:string"/>
+                    <xs:element name="destino" type="xs:string"/>
+                  </xs:sequence>
+                  <xs:attribute name="codigo" type="xs:ID" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="envios" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="envio" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="fechaSalida" type="xs:date" minOccurs="0"/>
+
+                    <xs:element name="paquetes">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="paquete" maxOccurs="unbounded">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="descripcion" type="xs:string"/>
+                                <xs:element name="peso">
+                                  <xs:complexType>
+                                    <xs:simpleContent>
+                                      <xs:extension base="PesoValorType">
+                                        <xs:attribute name="unidad" type="xs:string" use="required"/>
+                                      </xs:extension>
+                                    </xs:simpleContent>
+                                  </xs:complexType>
+                                </xs:element>
+                                <xs:element name="fechaCreacion" type="xs:date"/>
+                                <xs:element name="fechaEntrega" type="xs:date" minOccurs="0"/>
+                              </xs:sequence>
+                              <xs:attribute name="codigoSeguimiento" type="xs:ID" use="required"/>
+                              <xs:attribute name="estado" type="EstadoPaqueteType" use="required"/>
+                              <xs:attribute name="remitente" type="xs:IDREF" use="required"/>
+                              <xs:attribute name="destinatario" type="xs:IDREF" use="required"/>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+
+                    <xs:element name="eventos">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="evento" minOccurs="1" maxOccurs="unbounded">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="fechaHora" type="xs:dateTime"/>
+                                <xs:element name="ubicacion" type="xs:string"/>
+                                <xs:element name="descripcion" type="xs:string" minOccurs="0"/>
+                              </xs:sequence>
+                              <xs:attribute name="id" type="xs:ID" use="required"/>
+                              <xs:attribute name="tipo" type="TipoEventoType" use="required"/>
+                              <xs:attribute name="operador" type="xs:IDREF" use="required"/>
+                              <xs:attribute name="paquetes" type="xs:IDREFS" use="required"/>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+
+                  </xs:sequence>
+                  <xs:attribute name="id" type="xs:ID" use="required"/>
+                  <xs:attribute name="ruta" type="xs:IDREF" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+        <xs:element name="operadores" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="operador" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="nombre" type="xs:string"/>
+                    <xs:element name="ci" type="xs:string"/>
+                    <xs:element name="telefono" type="xs:string" minOccurs="0"/>
+                  </xs:sequence>
+                  <xs:attribute name="id" type="xs:ID" use="required"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>

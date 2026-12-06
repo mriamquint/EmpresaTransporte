@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<empresaTransporte
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="Esquema_XSD.xsd"
+>
+
+  <clientes>
+    <cliente id="Cliente_01">
+      <nombre>Jennifer López</nombre>
+      <ci>28675635</ci>
+      <direccion>
+        <calle>11 de abril</calle>
+        <ciudad>San Félix</ciudad>
+      </direccion>
+      <telefono>04249193251</telefono>
+    </cliente>
+    <cliente id="Cliente_02">
+      <nombre>Pepe L'Pua</nombre>
+      <ci>12345678</ci>
+      <direccion>
+        <calle>Mua Mua</calle>
+        <ciudad>Ulala</ciudad>
+      </direccion>
+      <telefono>04142132344</telefono>
+    </cliente>
+    <cliente id="Cliente_03">
+      <nombre>Esteban Gutiérrez</nombre>
+      <ci>30768766</ci>
+      <direccion>
+        <calle>Villa Asia</calle>
+        <ciudad>Puerto Ordaz</ciudad>
+      </direccion>
+      <telefono>04249017899</telefono>
+    </cliente>
+  </clientes>
+
+  <rutas>
+    <ruta codigo="Ruta_01">
+      <origen>San Félix</origen>
+      <destino>Puerto Ordaz</destino>
+    </ruta>
+    <ruta codigo="Ruta_02">
+      <origen>Puerto Ordaz</origen>
+      <destino>San Félix</destino>
+    </ruta>
+    <ruta codigo="Ruta_03">
+      <origen>Puerto Ordaz</origen>
+      <destino>Ulala</destino>
+    </ruta>
+  </rutas>
+
+  <envios>
+    <envio id="Env_01" ruta="Ruta_03">
+      <fechaSalida>2026-08-09</fechaSalida>
+      <paquetes>
+        <paquete codigoSeguimiento="PQT_01" estado="ENTREGADO" remitente="Cliente_01" destinatario="Cliente_03">
+          <descripcion>Computadora</descripcion>
+          <peso unidad="Unidad">2.5</peso>
+          <fechaCreacion>2026-08-09</fechaCreacion>
+        </paquete>
+      </paquetes>
+      <eventos>
+        <evento id="EVT_01" tipo="EN_RUTA" operador="OP_01" paquetes="PQT_01">
+          <fechaHora>2026-08-10T12:23:00</fechaHora>
+          <ubicacion>Valencia</ubicacion>
+        </evento>
+        <evento id="EVT_02" tipo="ENTREGA" operador="OP_01" paquetes="PQT_01">
+          <fechaHora>2026-08-11T15:00:43</fechaHora>
+          <ubicacion>Ulala</ubicacion>
+          <descripcion>En almacen</descripcion>
+        </evento>
+      </eventos>
+    </envio>
+    
+    <envio id="Envio_02" ruta="Ruta_01">
+      <paquetes>
+        <paquete codigoSeguimiento="PQT_02" estado="ENTREGADO" remitente="Cliente_01" destinatario="Cliente_02">
+          <descripcion>...</descripcion>
+          <peso unidad="Unidad">2.0</peso>
+          <fechaCreacion>2025-10-20</fechaCreacion>
+        </paquete>
+      </paquetes>
+      <eventos>
+        <evento id="EVT_ID" tipo="ENTREGA" operador="OP_01" paquetes="PQT_02">
+          <fechaHora>2025-10-23T13:45:31</fechaHora>
+          <ubicacion>Puerto Ordaz</ubicacion>
+        </evento>
+      </eventos>
+    </envio>
+  </envios>
+
+  <operadores>
+    <operador id="OP_01">
+      <nombre>Juan Perez</nombre>
+      <ci>12321324</ci>
+      <telefono>04143245678</telefono>
+    </operador>
+  </operadores>
+
+</empresaTransporte>
