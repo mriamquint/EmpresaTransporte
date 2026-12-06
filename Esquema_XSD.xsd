@@ -2,7 +2,7 @@
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
 
   <!-- Tipos reutilizables -->
-  <xs:simpleType name="EstadoPaqueteType">
+  <xs:simpleType name="EstadoPaquete">
     <xs:restriction base="xs:string">
       <xs:enumeration value="REGISTRADO"/>
       <xs:enumeration value="EN_TRANSITO"/>
@@ -11,7 +11,7 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <xs:simpleType name="TipoEventoType">
+  <xs:simpleType name="TipoEvento">
     <xs:restriction base="xs:string">
       <xs:enumeration value="RECEPCION"/>
       <xs:enumeration value="DESPACHO"/>
@@ -22,7 +22,7 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <xs:simpleType name="PesoValorType">
+  <xs:simpleType name="PesoValor">
     <xs:restriction base="xs:decimal">
       <xs:minExclusive value="0"/>
     </xs:restriction>
@@ -92,7 +92,7 @@
                                 <xs:element name="peso">
                                   <xs:complexType>
                                     <xs:simpleContent>
-                                      <xs:extension base="PesoValorType">
+                                      <xs:extension base="PesoValor">
                                         <xs:attribute name="unidad" type="xs:string" use="required"/>
                                       </xs:extension>
                                     </xs:simpleContent>
@@ -102,7 +102,7 @@
                                 <xs:element name="fechaEntrega" type="xs:date" minOccurs="0"/>
                               </xs:sequence>
                               <xs:attribute name="codigoSeguimiento" type="xs:ID" use="required"/>
-                              <xs:attribute name="estado" type="EstadoPaqueteType" use="required"/>
+                              <xs:attribute name="estado" type="EstadoPaquete" use="required"/>
                               <xs:attribute name="remitente" type="xs:IDREF" use="required"/>
                               <xs:attribute name="destinatario" type="xs:IDREF" use="required"/>
                             </xs:complexType>
@@ -122,7 +122,7 @@
                                 <xs:element name="descripcion" type="xs:string" minOccurs="0"/>
                               </xs:sequence>
                               <xs:attribute name="id" type="xs:ID" use="required"/>
-                              <xs:attribute name="tipo" type="TipoEventoType" use="required"/>
+                              <xs:attribute name="tipo" type="TipoEvento" use="required"/>
                               <xs:attribute name="operador" type="xs:IDREF" use="required"/>
                               <xs:attribute name="paquetes" type="xs:IDREFS" use="required"/>
                             </xs:complexType>
