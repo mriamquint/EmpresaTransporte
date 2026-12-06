@@ -28,12 +28,11 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- Flujo Principal -->
   <xs:element name="empresaTransporte">
     <xs:complexType>
       <xs:sequence>
 
-        <xs:element name="clientes" minOccurs="0">
+        <xs:element name="clientes">
           <xs:complexType>
             <xs:sequence>
               <xs:element name="cliente" maxOccurs="unbounded">
@@ -74,14 +73,14 @@
           </xs:complexType>
         </xs:element>
 
-        <xs:element name="envios" minOccurs="0">
+        <xs:element name="envios">
           <xs:complexType>
             <xs:sequence>
               <xs:element name="envio" maxOccurs="unbounded">
                 <xs:complexType>
                   <xs:sequence>
-                    <xs:element name="fechaSalida" type="xs:date" minOccurs="0"/>
-
+                    <xs:element name="fechaSalida" type="xs:date" minOccurs="1"/>
+                    <xs:element name="fechaLlegada" type="xs:date" minOccurs="0"/>
                     <xs:element name="paquetes">
                       <xs:complexType>
                         <xs:sequence>
@@ -114,7 +113,7 @@
                     <xs:element name="eventos">
                       <xs:complexType>
                         <xs:sequence>
-                          <xs:element name="evento" minOccurs="1" maxOccurs="unbounded">
+                          <xs:element name="evento" maxOccurs="unbounded">
                             <xs:complexType>
                               <xs:sequence>
                                 <xs:element name="fechaHora" type="xs:dateTime"/>
@@ -148,7 +147,7 @@
                   <xs:sequence>
                     <xs:element name="nombre" type="xs:string"/>
                     <xs:element name="ci" type="xs:string"/>
-                    <xs:element name="telefono" type="xs:string" maxOccurs="unbounded"/>
+                    <xs:element name="telefono" type="xs:string"/>
                   </xs:sequence>
                   <xs:attribute name="id" type="xs:ID" use="required"/>
                 </xs:complexType>
