@@ -1,9 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Prototipo inicial
-//Carga y validación del XML contra el XSD
-
+// Configuración base (rutas y zona horaria).
 $config = [
     'xml'      => getenv('XML_PATH') ?: (__DIR__ . '/Esquema_XML.xml'),
     'xsd'      => getenv('XSD_PATH') ?: (__DIR__ . '/Esquema_XSD.xsd'),
@@ -98,7 +96,7 @@ function validarXmlXsd(string $rutaXml, string $rutaXsd): DOMDocument
             throw new RuntimeException('El XSD contiene DOCTYPE; por seguridad se rechazan los DTD.');
         }
 
-        // Validamos contra la ruta del XSD configurada, no la del atributo del XML
+        // Validamos contra la ruta del XSD configurada, no la del atributo del XML.
         $valido = $xml->schemaValidate($rutaXsd, LIBXML_NONET);
         $erroresValidacion = consumirErroresLibxml();
         if (!$valido || $erroresValidacion !== []) {
@@ -115,13 +113,186 @@ function validarXmlXsd(string $rutaXml, string $rutaXsd): DOMDocument
     }
 }
 
+// --- Utilidades para leer nodos y atributos del DOM ---
+
+/** @return DOMElement[] */
+function obtenerHijos(DOMElement $padre, string $nombre): array
+{
+    $resultado = [];
+    foreach ($padre->childNodes as $hijo) {
+        if ($hijo instanceof DOMElement && $hijo->tagName === $nombre) {
+            $resultado[] = $hijo;
+        }
+    }
+    return $resultado;
+}
+
+function obtenerHijo(DOMElement $padre, string $nombre, bool $obligatorio = true): ?DOMElement
+{
+    $coincidencias = obtenerHijos($padre, $nombre);
+    if ($coincidencias === []) {
+        if ($obligatorio) {
+            throw new RuntimeException("Falta el elemento obligatorio <{$nombre}>.");
+        }
+        return null;
+    }
+    if (count($coincidencias) !== 1) {
+        throw new RuntimeException("Se esperaba un único elemento <{$nombre}>.");
+    }
+    return $coincidencias[0];
+}
+
+function textoHijo(DOMElement $padre, string $nombre, bool $obligatorio = true): ?string
+{
+    $elemento = obtenerHijo($padre, $nombre, $obligatorio);
+    return $elemento === null ? null : trim($elemento->textContent);
+}
+
+function atributoObligatorio(DOMElement $elemento, string $nombre): string
+{
+    if (!$elemento->hasAttribute($nombre)) {
+        throw new RuntimeException("Falta el atributo obligatorio @{$nombre} en <{$elemento->tagName}>.");
+    }
+    $valor = trim($elemento->getAttribute($nombre));
+    if ($valor === '') {
+        throw new RuntimeException("El atributo @{$nombre} de <{$elemento->tagName}> está vacío.");
+    }
+    return $valor;
+}
+
+/** @return string[] Separa un atributo IDREFS en una lista de códigos. */
+function normalizarReferencias(string $referencias): array
+{
+    $codigos = preg_split('/\s+/', trim($referencias), -1, PREG_SPLIT_NO_EMPTY);
+    if ($codigos === false) {
+        throw new RuntimeException('No se pudo interpretar la lista IDREFS de un evento.');
+    }
+
+    $resultado = [];
+    foreach ($codigos as $codigo) {
+        $limpio = trim($codigo);
+        if ($limpio !== '') {
+            $resultado[] = $limpio;
+        }
+    }
+    return array_values($resultado);
+}
+
+// --- Extracción XML -> arreglos PHP normalizados ---
+
+// Recorremos cada colección de forma explícita para conservar arreglos incluso con 1 elemento.
+function extraerDatosNormalizados(DOMDocument $documento): array
+{
+    $raiz = $documento->documentElement;
+    if (!$raiz instanceof DOMElement || $raiz->tagName !== 'empresaTransporte') {
+        throw new RuntimeException('La raíz del XML debe ser <empresaTransporte>.');
+    }
+
+    $datos = [
+        'clientes'   => [],
+        'rutas'      => [],
+        'envios'     => [],
+        'operadores' => [],
+    ];
+
+    // Clientes
+    $contenedorClientes = obtenerHijo($raiz, 'clientes');
+    foreach (obtenerHijos($contenedorClientes, 'cliente') as $clienteXml) {
+        $direccionXml = obtenerHijo($clienteXml, 'direccion');
+        $telefonos = [];
+        foreach (obtenerHijos($clienteXml, 'telefono') as $telefonoXml) {
+            $telefonos[] = trim($telefonoXml->textContent);
+        }
+
+        $datos['clientes'][] = [
+            'id'        => atributoObligatorio($clienteXml, 'id'),
+            'nombre'    => textoHijo($clienteXml, 'nombre'),
+            'ci'        => textoHijo($clienteXml, 'ci'),
+            'direccion' => [
+                'calle'  => textoHijo($direccionXml, 'calle'),
+                'ciudad' => textoHijo($direccionXml, 'ciudad'),
+            ],
+            'telefonos' => array_values($telefonos),
+        ];
+    }
+
+    // Rutas
+    $contenedorRutas = obtenerHijo($raiz, 'rutas');
+    foreach (obtenerHijos($contenedorRutas, 'ruta') as $rutaXml) {
+        $datos['rutas'][] = [
+            'codigo'  => atributoObligatorio($rutaXml, 'codigo'),
+            'origen'  => textoHijo($rutaXml, 'origen'),
+            'destino' => textoHijo($rutaXml, 'destino'),
+        ];
+    }
+
+    // Envíos, paquetes y eventos
+    $contenedorEnvios = obtenerHijo($raiz, 'envios');
+    foreach (obtenerHijos($contenedorEnvios, 'envio') as $envioXml) {
+        $contenedorPaquetes = obtenerHijo($envioXml, 'paquetes');
+        $contenedorEventos = obtenerHijo($envioXml, 'eventos');
+
+        $paquetes = [];
+        foreach (obtenerHijos($contenedorPaquetes, 'paquete') as $paqueteXml) {
+            $pesoXml = obtenerHijo($paqueteXml, 'peso');
+            $paquetes[] = [
+                'codigoSeguimiento' => atributoObligatorio($paqueteXml, 'codigoSeguimiento'),
+                'estado'            => atributoObligatorio($paqueteXml, 'estado'),
+                'remitente'         => atributoObligatorio($paqueteXml, 'remitente'),
+                'destinatario'      => atributoObligatorio($paqueteXml, 'destinatario'),
+                'descripcion'       => textoHijo($paqueteXml, 'descripcion'),
+                'peso'              => trim($pesoXml->textContent),
+                'unidad'            => atributoObligatorio($pesoXml, 'unidad'),
+                'fechaCreacion'     => textoHijo($paqueteXml, 'fechaCreacion'),
+                'fechaEntrega'      => textoHijo($paqueteXml, 'fechaEntrega', false),
+            ];
+        }
+
+        $eventos = [];
+        foreach (obtenerHijos($contenedorEventos, 'evento') as $eventoXml) {
+            $eventos[] = [
+                'id'          => atributoObligatorio($eventoXml, 'id'),
+                'tipo'        => atributoObligatorio($eventoXml, 'tipo'),
+                'operador'    => atributoObligatorio($eventoXml, 'operador'),
+                'paquetes'    => normalizarReferencias(atributoObligatorio($eventoXml, 'paquetes')),
+                'fechaHora'   => textoHijo($eventoXml, 'fechaHora'),
+                'ubicacion'   => textoHijo($eventoXml, 'ubicacion'),
+                'descripcion' => textoHijo($eventoXml, 'descripcion', false),
+            ];
+        }
+
+        $datos['envios'][] = [
+            'id'           => atributoObligatorio($envioXml, 'id'),
+            'ruta'         => atributoObligatorio($envioXml, 'ruta'),
+            'fechaSalida'  => textoHijo($envioXml, 'fechaSalida'),
+            'fechaLlegada' => textoHijo($envioXml, 'fechaLlegada', false),
+            'paquetes'     => array_values($paquetes),
+            'eventos'      => array_values($eventos),
+        ];
+    }
+
+    // Operadores
+    $contenedorOperadores = obtenerHijo($raiz, 'operadores');
+    foreach (obtenerHijos($contenedorOperadores, 'operador') as $operadorXml) {
+        $datos['operadores'][] = [
+            'id'       => atributoObligatorio($operadorXml, 'id'),
+            'nombre'   => textoHijo($operadorXml, 'nombre'),
+            'ci'       => textoHijo($operadorXml, 'ci'),
+            'telefono' => textoHijo($operadorXml, 'telefono'),
+        ];
+    }
+
+    return $datos;
+}
+
 try {
     date_default_timezone_set($config['timezone']);
 
     $documento = validarXmlXsd($config['xml'], $config['xsd']);
+    $datos = extraerDatosNormalizados($documento);
 
-    // Salida temporal mientras solo probamos la validación.
-    echo 'XML válido contra el XSD (' . $documento->documentElement->tagName . ').' . PHP_EOL;
+    // Inspección temporal antes de agregar la exportación a JSON.
+    print_r($datos);
 } catch (Throwable $error) {
     $mensaje = 'ERROR: ' . $error->getMessage() . PHP_EOL;
     if (PHP_SAPI === 'cli' && defined('STDERR')) {
