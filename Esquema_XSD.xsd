@@ -17,6 +17,8 @@
       <xs:enumeration value="DESPACHO"/>
       <xs:enumeration value="EN_RUTA"/>
       <xs:enumeration value="ENTREGA"/>
+      <xs:enumeration value="DEVOLUCION"/>
+      <xs:enumeration value="INCIDENCIA"/>
     </xs:restriction>
   </xs:simpleType>
 
@@ -47,7 +49,7 @@
                         </xs:sequence>
                       </xs:complexType>
                     </xs:element>
-                    <xs:element name="telefono" type="xs:string"/>
+                    <xs:element name="telefono" type="xs:string" maxOccurs="unbounded"/>
                   </xs:sequence>
                   <xs:attribute name="id" type="xs:ID" use="required"/>
                 </xs:complexType>
@@ -56,7 +58,7 @@
           </xs:complexType>
         </xs:element>
 
-        <xs:element name="rutas" minOccurs="0">
+        <xs:element name="rutas">
           <xs:complexType>
             <xs:sequence>
               <xs:element name="ruta" maxOccurs="unbounded">
@@ -138,7 +140,7 @@
           </xs:complexType>
         </xs:element>
 
-        <xs:element name="operadores" minOccurs="0">
+        <xs:element name="operadores">
           <xs:complexType>
             <xs:sequence>
               <xs:element name="operador" maxOccurs="unbounded">
@@ -146,7 +148,7 @@
                   <xs:sequence>
                     <xs:element name="nombre" type="xs:string"/>
                     <xs:element name="ci" type="xs:string"/>
-                    <xs:element name="telefono" type="xs:string" minOccurs="0"/>
+                    <xs:element name="telefono" type="xs:string" maxOccurs="unbounded"/>
                   </xs:sequence>
                   <xs:attribute name="id" type="xs:ID" use="required"/>
                 </xs:complexType>
