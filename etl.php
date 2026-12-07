@@ -1,13 +1,22 @@
 <?php
 declare(strict_types=1);
 
-// Configuración de rutas y zona horaria.
+// Interruptor de seguridad: en false valida y genera JSON sin conectar a MySQL.
+$persistirMySQL = false;
+
+// Configuración de rutas, credenciales MySQL y zona horaria.
 $config = [
-    'xml'      => getenv('XML_PATH') ?: (__DIR__ . '/Esquema_XML.xml'),
-    'xsd'      => getenv('XSD_PATH') ?: (__DIR__ . '/Esquema_XSD.xsd'),
+    'xml'        => getenv('XML_PATH') ?: (__DIR__ . '/Esquema_XML.xml'),
+    'xsd'        => getenv('XSD_PATH') ?: (__DIR__ . '/Esquema_XSD.xsd'),
     // Con "-" se omite el archivo y solo se imprime por stdout.
-    'json'     => getenv('JSON_OUTPUT_PATH') ?: (__DIR__ . '/salida_empresaTransporte.json'),
-    'timezone' => getenv('APP_TIMEZONE') ?: 'America/Caracas',
+    'json'       => getenv('JSON_OUTPUT_PATH') ?: (__DIR__ . '/salida_empresaTransporte.json'),
+    'db_host'    => getenv('DB_HOST') ?: '127.0.0.1',
+    'db_port'    => getenv('DB_PORT') ?: '3306',
+    'db_name'    => getenv('DB_NAME') ?: 'empresaTransporte_db',
+    'db_user'    => getenv('DB_USER') ?: 'root',
+    'db_pass'    => getenv('DB_PASS') !== false ? (string) getenv('DB_PASS') : '',
+    'db_charset' => 'utf8mb4',
+    'timezone'   => getenv('APP_TIMEZONE') ?: 'America/Caracas',
 ];
 
 // --- Validación XML/XSD ---
@@ -376,6 +385,183 @@ function exportarJson(array $datos, string $rutaSalida): string
     return $json;
 }
 
+// --- Validación y normalización de tipos para MySQL ---
+
+function validarFechaSql(string $fecha, string $campo): string
+{
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+    $errores = DateTimeImmutable::getLastErrors();
+    if ($dt === false || ($errores !== false && ($errores['warning_count'] > 0 || $errores['error_count'] > 0))
+        || $dt->format('Y-m-d') !== $fecha) {
+        throw new RuntimeException("La fecha de {$campo} no es válida para MySQL DATE: {$fecha}");
+    }
+    return $fecha;
+}
+
+// Valida formato DECIMAL(10,2) y devuelve cadena para evitar imprecisión de float.
+function normalizarPesoParaMySQL(string $peso): string
+{
+    $peso = trim($peso);
+    if (!preg_match('/^\+?(\d+)(?:\.(\d{1,2}))?$/D', $peso, $coincidencias)) {
+        throw new RuntimeException("El peso '{$peso}' no cabe exactamente en DECIMAL(10,2).");
+    }
+
+    $entero = ltrim($coincidencias[1], '0');
+    $entero = $entero === '' ? '0' : $entero;
+    $decimal = $coincidencias[2] ?? '';
+    if (strlen($entero) > 8) {
+        throw new RuntimeException("El peso '{$peso}' excede la precisión de DECIMAL(10,2).");
+    }
+
+    $digitos = $entero . $decimal;
+    if (preg_match('/[1-9]/', $digitos) !== 1) {
+        throw new RuntimeException('El peso debe ser mayor que cero.');
+    }
+
+    return $entero . '.' . str_pad($decimal, 2, '0');
+}
+
+// Convierte ISO-8601 a DATETIME en la zona configurada, rechazando microsegundos.
+function normalizarFechaHoraParaMySQL(string $valor, string $zonaHoraria): string
+{
+    try {
+        $zona = new DateTimeZone($zonaHoraria);
+        $partes = date_parse($valor);
+        if (($partes['error_count'] ?? 0) > 0 || ($partes['warning_count'] ?? 0) > 0) {
+            throw new RuntimeException('La fechaHora contiene componentes inválidos.');
+        }
+        $fecha = new DateTimeImmutable($valor, $zona);
+        $fecha = $fecha->setTimezone($zona);
+        if ($fecha->format('u') !== '000000') {
+            throw new RuntimeException('La columna SQL DATETIME no contempla microsegundos; se rechaza la pérdida de precisión.');
+        }
+        return $fecha->format('Y-m-d H:i:s');
+    } catch (Throwable $error) {
+        throw new RuntimeException("fechaHora '{$valor}' no se puede convertir a MySQL DATETIME: {$error->getMessage()}", 0, $error);
+    }
+}
+
+function validarLongitudSql(string $valor, int $maximo, string $campo): void
+{
+    // Cuenta caracteres UTF-8 sin depender de mbstring.
+    $cantidad = preg_match_all('/./us', $valor, $coincidencias);
+    if ($cantidad === false) {
+        throw new RuntimeException("El campo {$campo} contiene texto que no es UTF-8 válido.");
+    }
+    if ($cantidad > $maximo) {
+        throw new RuntimeException("El campo {$campo} supera el máximo de {$maximo} caracteres definido en SQL.");
+    }
+}
+
+// Verifica longitudes, pesos y fechas antes de iniciar la carga en MySQL.
+function validarCompatibilidadSql(array $datos, string $zonaHoraria): void
+{
+    foreach ($datos['clientes'] as $cliente) {
+        validarLongitudSql($cliente['id'], 20, 'clientes.id');
+        validarLongitudSql($cliente['nombre'], 100, 'clientes.nombre');
+        validarLongitudSql($cliente['ci'], 10, 'clientes.ci');
+        validarLongitudSql($cliente['direccion']['calle'], 150, 'clientes.calle');
+        validarLongitudSql($cliente['direccion']['ciudad'], 80, 'clientes.ciudad');
+        foreach ($cliente['telefonos'] as $telefono) {
+            validarLongitudSql($telefono, 20, 'clientes.telefonos');
+        }
+    }
+
+    foreach ($datos['rutas'] as $ruta) {
+        validarLongitudSql($ruta['codigo'], 20, 'rutas.codigo');
+        validarLongitudSql($ruta['origen'], 80, 'rutas.origen');
+        validarLongitudSql($ruta['destino'], 80, 'rutas.destino');
+    }
+
+    foreach ($datos['operadores'] as $operador) {
+        validarLongitudSql($operador['id'], 20, 'operadores.id');
+        validarLongitudSql($operador['nombre'], 100, 'operadores.nombre');
+        validarLongitudSql($operador['ci'], 10, 'operadores.ci');
+        validarLongitudSql($operador['telefono'], 20, 'operadores.telefono');
+    }
+
+    foreach ($datos['envios'] as $envio) {
+        validarLongitudSql($envio['id'], 20, 'envios.id');
+        validarLongitudSql($envio['ruta'], 20, 'envios.codigoRuta');
+        validarFechaSql($envio['fechaSalida'], 'envios.fechaSalida');
+        if ($envio['fechaLlegada'] !== null) {
+            validarFechaSql($envio['fechaLlegada'], 'envios.fechaLlegada');
+            if ($envio['fechaLlegada'] < $envio['fechaSalida']) {
+                throw new RuntimeException("La fechaLlegada del envío {$envio['id']} es anterior a fechaSalida.");
+            }
+        }
+
+        foreach ($envio['paquetes'] as $paquete) {
+            validarLongitudSql($paquete['codigoSeguimiento'], 20, 'paquetes.codigoSeguimiento');
+            validarLongitudSql($paquete['remitente'], 20, 'paquetes.idRemitente');
+            validarLongitudSql($paquete['destinatario'], 20, 'paquetes.idDestinatario');
+            validarLongitudSql($paquete['descripcion'], 255, 'paquetes.descripcion');
+            validarLongitudSql($paquete['unidad'], 15, 'paquetes.unidad');
+            normalizarPesoParaMySQL($paquete['peso']);
+            validarFechaSql($paquete['fechaCreacion'], 'paquetes.fechaCreacion');
+            if ($paquete['fechaEntrega'] !== null) {
+                validarFechaSql($paquete['fechaEntrega'], 'paquetes.fechaEntrega');
+                if ($paquete['fechaEntrega'] < $paquete['fechaCreacion']) {
+                    throw new RuntimeException("La fechaEntrega del paquete {$paquete['codigoSeguimiento']} es anterior a fechaCreacion.");
+                }
+            }
+        }
+
+        foreach ($envio['eventos'] as $evento) {
+            validarLongitudSql($evento['id'], 20, 'eventos.id');
+            validarLongitudSql($evento['operador'], 20, 'eventos.idOperador');
+            validarLongitudSql($evento['ubicacion'], 80, 'eventos.ubicacion');
+            if ($evento['descripcion'] !== null) {
+                validarLongitudSql($evento['descripcion'], 255, 'eventos.descripcion');
+            }
+            normalizarFechaHoraParaMySQL($evento['fechaHora'], $zonaHoraria);
+        }
+    }
+}
+
+// --- Conexión PDO y utilidades de persistencia ---
+
+// Consulta por PK antes de decidir entre INSERT o UPDATE para evitar conflictos con otras UNIQUE.
+function guardarPorClavePrimaria(
+    PDO $pdo,
+    string $sqlExiste,
+    string $sqlInsertar,
+    string $sqlActualizar,
+    array $parametrosClave,
+    array $parametrosFila
+): void {
+    $consulta = $pdo->prepare($sqlExiste);
+    $consulta->execute($parametrosClave);
+
+    if ($consulta->fetchColumn() !== false) {
+        $sentencia = $pdo->prepare($sqlActualizar);
+    } else {
+        $sentencia = $pdo->prepare($sqlInsertar);
+    }
+    $sentencia->execute($parametrosFila);
+}
+
+function crearConexionPDO(array $config): PDO
+{
+    if (!extension_loaded('pdo_mysql')) {
+        throw new RuntimeException('Falta ext-pdo_mysql. Habilita el controlador PDO de MySQL.');
+    }
+
+    $dsn = sprintf(
+        'mysql:host=%s;port=%s;dbname=%s;charset=%s',
+        $config['db_host'],
+        $config['db_port'],
+        $config['db_name'],
+        $config['db_charset']
+    );
+
+    return new PDO($dsn, $config['db_user'], $config['db_pass'], [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+    ]);
+}
+
 // --- Ejecución ---
 
 try {
@@ -386,7 +572,16 @@ try {
 
     $json = exportarJson($datos, $config['json']);
     echo $json . PHP_EOL;
-    error_log('Modo de prueba: JSON generado; MySQL no fue contactado.');
+
+    // Verificamos compatibilidad con las columnas SQL antes de activar la carga.
+    validarCompatibilidadSql($datos, $config['timezone']);
+
+    if ($persistirMySQL === true) {
+        crearConexionPDO($config);
+        error_log('Conexión PDO verificada; carga de tablas pendiente.');
+    } else {
+        error_log('Modo de prueba: JSON generado y compatibilidad SQL verificada; MySQL no fue contactado.');
+    }
 } catch (Throwable $error) {
     $mensaje = 'ERROR: ' . $error->getMessage() . PHP_EOL;
     if (PHP_SAPI === 'cli' && defined('STDERR')) {
