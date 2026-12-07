@@ -1,12 +1,16 @@
 <?php
 declare(strict_types=1);
 
-// Configuración base (rutas y zona horaria).
+// Configuración de rutas y zona horaria.
 $config = [
     'xml'      => getenv('XML_PATH') ?: (__DIR__ . '/Esquema_XML.xml'),
     'xsd'      => getenv('XSD_PATH') ?: (__DIR__ . '/Esquema_XSD.xsd'),
+    // Con "-" se omite el archivo y solo se imprime por stdout.
+    'json'     => getenv('JSON_OUTPUT_PATH') ?: (__DIR__ . '/salida_empresaTransporte.json'),
     'timezone' => getenv('APP_TIMEZONE') ?: 'America/Caracas',
 ];
+
+// --- Validación XML/XSD ---
 
 /** @param LibXMLError[] $errores */
 function formatearErroresLibxml(array $errores): string
@@ -79,7 +83,7 @@ function validarXmlXsd(string $rutaXml, string $rutaXsd): DOMDocument
             throw new RuntimeException('El XML contiene DOCTYPE; por seguridad se rechazan los DTD.');
         }
 
-        // También validamos que el XSD cargue limpio antes de usarlo.
+        // Validamos que el XSD cargue limpio antes de usarlo.
         $xsd = new DOMDocument('1.0', 'UTF-8');
         $xsd->resolveExternals = false;
         $xsd->substituteEntities = false;
@@ -96,7 +100,7 @@ function validarXmlXsd(string $rutaXml, string $rutaXsd): DOMDocument
             throw new RuntimeException('El XSD contiene DOCTYPE; por seguridad se rechazan los DTD.');
         }
 
-        // Validamos contra la ruta del XSD configurada, no la del atributo del XML.
+        // Se valida contra la ruta configurada, no contra la que declare el XML.
         $valido = $xml->schemaValidate($rutaXsd, LIBXML_NONET);
         $erroresValidacion = consumirErroresLibxml();
         if (!$valido || $erroresValidacion !== []) {
@@ -282,8 +286,97 @@ function extraerDatosNormalizados(DOMDocument $documento): array
         ];
     }
 
+    validarReferenciasDeDominio($datos);
     return $datos;
 }
+
+// Verifica que cada IDREF apunte al tipo de entidad y al envío que corresponde.
+function validarReferenciasDeDominio(array $datos): void
+{
+    $idsClientes = [];
+    foreach ($datos['clientes'] as $cliente) {
+        $idsClientes[$cliente['id']] = true;
+    }
+    $codigosRutas = [];
+    foreach ($datos['rutas'] as $ruta) {
+        $codigosRutas[$ruta['codigo']] = true;
+    }
+    $idsOperadores = [];
+    foreach ($datos['operadores'] as $operador) {
+        $idsOperadores[$operador['id']] = true;
+    }
+
+    foreach ($datos['envios'] as $envio) {
+        if (!isset($codigosRutas[$envio['ruta']])) {
+            throw new RuntimeException("El envío {$envio['id']} referencia una ruta inexistente: {$envio['ruta']}.");
+        }
+
+        $paquetesDelEnvio = [];
+        foreach ($envio['paquetes'] as $paquete) {
+            $paquetesDelEnvio[$paquete['codigoSeguimiento']] = true;
+            if (!isset($idsClientes[$paquete['remitente']])) {
+                throw new RuntimeException("El paquete {$paquete['codigoSeguimiento']} tiene un remitente no válido.");
+            }
+            if (!isset($idsClientes[$paquete['destinatario']])) {
+                throw new RuntimeException("El paquete {$paquete['codigoSeguimiento']} tiene un destinatario no válido.");
+            }
+        }
+
+        foreach ($envio['eventos'] as $evento) {
+            if (!isset($idsOperadores[$evento['operador']])) {
+                throw new RuntimeException("El evento {$evento['id']} referencia un operador inexistente: {$evento['operador']}.");
+            }
+            foreach ($evento['paquetes'] as $codigoPaquete) {
+                if (!isset($paquetesDelEnvio[$codigoPaquete])) {
+                    throw new RuntimeException(
+                        "El evento {$evento['id']} referencia {$codigoPaquete}, " .
+                        'pero ese paquete no pertenece al mismo envío.'
+                    );
+                }
+            }
+        }
+    }
+}
+
+// --- Exportación a JSON ---
+
+function exportarJson(array $datos, string $rutaSalida): string
+{
+    try {
+        $json = json_encode(
+            $datos,
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+        );
+    } catch (JsonException $error) {
+        throw new RuntimeException('Error al codificar JSON: ' . $error->getMessage(), 0, $error);
+    }
+
+    if ($rutaSalida !== '-') {
+        $contenido = $json . PHP_EOL;
+        $temporal = tempnam(dirname($rutaSalida), 'etl_json_');
+        if ($temporal === false) {
+            throw new RuntimeException("No se pudo crear un archivo temporal junto a: {$rutaSalida}");
+        }
+
+        try {
+            $bytes = file_put_contents($temporal, $contenido, LOCK_EX);
+            if ($bytes === false) {
+                throw new RuntimeException("No se pudo escribir el JSON temporal: {$temporal}");
+            }
+            if (!rename($temporal, $rutaSalida)) {
+                throw new RuntimeException("No se pudo mover el JSON temporal a: {$rutaSalida}");
+            }
+        } finally {
+            if (is_file($temporal)) {
+                @unlink($temporal);
+            }
+        }
+    }
+
+    return $json;
+}
+
+// --- Ejecución ---
 
 try {
     date_default_timezone_set($config['timezone']);
@@ -291,8 +384,9 @@ try {
     $documento = validarXmlXsd($config['xml'], $config['xsd']);
     $datos = extraerDatosNormalizados($documento);
 
-    // Inspección temporal antes de agregar la exportación a JSON.
-    print_r($datos);
+    $json = exportarJson($datos, $config['json']);
+    echo $json . PHP_EOL;
+    error_log('Modo de prueba: JSON generado; MySQL no fue contactado.');
 } catch (Throwable $error) {
     $mensaje = 'ERROR: ' . $error->getMessage() . PHP_EOL;
     if (PHP_SAPI === 'cli' && defined('STDERR')) {
