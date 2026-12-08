@@ -1,22 +1,32 @@
 <?php
 declare(strict_types=1);
 
-// Interruptor de seguridad: en false valida y genera JSON sin conectar a MySQL.
-$persistirMySQL = false;
+// Interruptor principal: en false solo valida y genera JSON; en true persiste en MySQL.
+$persistirMySQL = true;
+
+// Rutas por defecto con respaldo para archivos descargados con sufijo (1).
+$xmlPorDefecto = __DIR__ . '/Esquema_XML.xml';
+if (!is_file($xmlPorDefecto) && is_file(__DIR__ . '/Esquema_XML(1).xml')) {
+    $xmlPorDefecto = __DIR__ . '/Esquema_XML(1).xml';
+}
+$xsdPorDefecto = __DIR__ . '/Esquema_XSD.xsd';
+if (!is_file($xsdPorDefecto) && is_file(__DIR__ . '/Esquema_XSD(1).xsd')) {
+    $xsdPorDefecto = __DIR__ . '/Esquema_XSD(1).xsd';
+}
 
 // Configuración de rutas, credenciales MySQL y zona horaria.
 $config = [
-    'xml'        => getenv('XML_PATH') ?: (__DIR__ . '/Esquema_XML.xml'),
-    'xsd'        => getenv('XSD_PATH') ?: (__DIR__ . '/Esquema_XSD.xsd'),
+    'xml'      => getenv('XML_PATH') ?: $xmlPorDefecto,
+    'xsd'      => getenv('XSD_PATH') ?: $xsdPorDefecto,
     // Con "-" se omite el archivo y solo se imprime por stdout.
-    'json'       => getenv('JSON_OUTPUT_PATH') ?: (__DIR__ . '/salida_empresaTransporte.json'),
-    'db_host'    => getenv('DB_HOST') ?: '127.0.0.1',
-    'db_port'    => getenv('DB_PORT') ?: '3306',
-    'db_name'    => getenv('DB_NAME') ?: 'empresaTransporte_db',
-    'db_user'    => getenv('DB_USER') ?: 'root',
-    'db_pass'    => getenv('DB_PASS') !== false ? (string) getenv('DB_PASS') : '',
+    'json'     => getenv('JSON_OUTPUT_PATH') ?: (__DIR__ . '/salida_empresaTransporte.json'),
+    'db_host'  => getenv('DB_HOST') ?: '127.0.0.1',
+    'db_port'  => getenv('DB_PORT') ?: '3306',
+    'db_name'  => getenv('DB_NAME') ?: 'empresaTransporte_db',
+    'db_user'  => getenv('DB_USER') ?: 'root',
+    'db_pass'  => getenv('DB_PASS') !== false ? (string) getenv('DB_PASS') : '',
     'db_charset' => 'utf8mb4',
-    'timezone'   => getenv('APP_TIMEZONE') ?: 'America/Caracas',
+    'timezone' => getenv('APP_TIMEZONE') ?: 'America/Caracas',
 ];
 
 // --- Validación XML/XSD ---
@@ -519,7 +529,7 @@ function validarCompatibilidadSql(array $datos, string $zonaHoraria): void
     }
 }
 
-// --- Conexión PDO y utilidades de persistencia ---
+// --- Persistencia transaccional en MySQL ---
 
 // Consulta por PK antes de decidir entre INSERT o UPDATE para evitar conflictos con otras UNIQUE.
 function guardarPorClavePrimaria(
@@ -562,25 +572,184 @@ function crearConexionPDO(array $config): PDO
     ]);
 }
 
+// Inserta o actualiza todas las tablas en orden de dependencias dentro de una única transacción.
+function persistirEnMySQL(array $datos, array $config): void
+{
+    validarCompatibilidadSql($datos, $config['timezone']);
+    $pdo = crearConexionPDO($config);
+
+    try {
+        $pdo->beginTransaction();
+
+        // 1. Clientes (telefonos se guarda en columna JSON).
+        foreach ($datos['clientes'] as $cliente) {
+            $telefonosJson = json_encode(
+                $cliente['telefonos'],
+                JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+            );
+            $fila = [
+                ':id'        => $cliente['id'],
+                ':nombre'    => $cliente['nombre'],
+                ':ci'        => $cliente['ci'],
+                ':calle'     => $cliente['direccion']['calle'],
+                ':ciudad'    => $cliente['direccion']['ciudad'],
+                ':telefonos' => $telefonosJson,
+            ];
+            guardarPorClavePrimaria(
+                $pdo,
+                'SELECT id FROM clientes WHERE id = :id LIMIT 1',
+                'INSERT INTO clientes (id, nombre, ci, calle, ciudad, telefonos) VALUES (:id, :nombre, :ci, :calle, :ciudad, :telefonos)',
+                'UPDATE clientes SET nombre = :nombre, ci = :ci, calle = :calle, ciudad = :ciudad, telefonos = :telefonos WHERE id = :id',
+                [':id' => $cliente['id']],
+                $fila
+            );
+        }
+
+        // 2. Rutas.
+        foreach ($datos['rutas'] as $ruta) {
+            $fila = [':codigo' => $ruta['codigo'], ':origen' => $ruta['origen'], ':destino' => $ruta['destino']];
+            guardarPorClavePrimaria(
+                $pdo,
+                'SELECT codigo FROM rutas WHERE codigo = :codigo LIMIT 1',
+                'INSERT INTO rutas (codigo, origen, destino) VALUES (:codigo, :origen, :destino)',
+                'UPDATE rutas SET origen = :origen, destino = :destino WHERE codigo = :codigo',
+                [':codigo' => $ruta['codigo']],
+                $fila
+            );
+        }
+
+        // 3. Operadores.
+        foreach ($datos['operadores'] as $operador) {
+            $fila = [
+                ':id' => $operador['id'], ':nombre' => $operador['nombre'],
+                ':ci' => $operador['ci'], ':telefono' => $operador['telefono'],
+            ];
+            guardarPorClavePrimaria(
+                $pdo,
+                'SELECT id FROM operadores WHERE id = :id LIMIT 1',
+                'INSERT INTO operadores (id, nombre, ci, telefono) VALUES (:id, :nombre, :ci, :telefono)',
+                'UPDATE operadores SET nombre = :nombre, ci = :ci, telefono = :telefono WHERE id = :id',
+                [':id' => $operador['id']],
+                $fila
+            );
+        }
+
+        // 4. Envíos.
+        foreach ($datos['envios'] as $envio) {
+            $fila = [
+                ':id'           => $envio['id'],
+                ':codigoRuta'   => $envio['ruta'],
+                ':fechaSalida'  => validarFechaSql($envio['fechaSalida'], 'envios.fechaSalida'),
+                ':fechaLlegada' => $envio['fechaLlegada'] === null
+                    ? null : validarFechaSql($envio['fechaLlegada'], 'envios.fechaLlegada'),
+            ];
+            guardarPorClavePrimaria(
+                $pdo,
+                'SELECT id FROM envios WHERE id = :id LIMIT 1',
+                'INSERT INTO envios (id, codigoRuta, fechaSalida, fechaLlegada) VALUES (:id, :codigoRuta, :fechaSalida, :fechaLlegada)',
+                'UPDATE envios SET codigoRuta = :codigoRuta, fechaSalida = :fechaSalida, fechaLlegada = :fechaLlegada WHERE id = :id',
+                [':id' => $envio['id']],
+                $fila
+            );
+        }
+
+        // 5. Paquetes.
+        foreach ($datos['envios'] as $envio) {
+            foreach ($envio['paquetes'] as $paquete) {
+                $fila = [
+                    ':codigoSeguimiento' => $paquete['codigoSeguimiento'],
+                    ':estado'            => $paquete['estado'],
+                    ':idEnvio'           => $envio['id'],
+                    ':idRemitente'       => $paquete['remitente'],
+                    ':idDestinatario'    => $paquete['destinatario'],
+                    ':descripcion'       => $paquete['descripcion'],
+                    ':peso'              => normalizarPesoParaMySQL($paquete['peso']),
+                    ':unidad'            => $paquete['unidad'],
+                    ':fechaCreacion'     => validarFechaSql($paquete['fechaCreacion'], 'paquetes.fechaCreacion'),
+                    ':fechaEntrega'      => $paquete['fechaEntrega'] === null
+                        ? null : validarFechaSql($paquete['fechaEntrega'], 'paquetes.fechaEntrega'),
+                ];
+                guardarPorClavePrimaria(
+                    $pdo,
+                    'SELECT codigoSeguimiento FROM paquetes WHERE codigoSeguimiento = :codigoSeguimiento LIMIT 1',
+                    'INSERT INTO paquetes (codigoSeguimiento, estado, idEnvio, idRemitente, idDestinatario, descripcion, peso, unidad, fechaCreacion, fechaEntrega) VALUES (:codigoSeguimiento, :estado, :idEnvio, :idRemitente, :idDestinatario, :descripcion, :peso, :unidad, :fechaCreacion, :fechaEntrega)',
+                    'UPDATE paquetes SET estado = :estado, idEnvio = :idEnvio, idRemitente = :idRemitente, idDestinatario = :idDestinatario, descripcion = :descripcion, peso = :peso, unidad = :unidad, fechaCreacion = :fechaCreacion, fechaEntrega = :fechaEntrega WHERE codigoSeguimiento = :codigoSeguimiento',
+                    [':codigoSeguimiento' => $paquete['codigoSeguimiento']],
+                    $fila
+                );
+            }
+        }
+
+        // 6. Eventos.
+        foreach ($datos['envios'] as $envio) {
+            foreach ($envio['eventos'] as $evento) {
+                $fila = [
+                    ':id'          => $evento['id'],
+                    ':idEnvio'     => $envio['id'],
+                    ':idOperador'  => $evento['operador'],
+                    ':tipo'        => $evento['tipo'],
+                    ':fechaHora'   => normalizarFechaHoraParaMySQL($evento['fechaHora'], $config['timezone']),
+                    ':ubicacion'   => $evento['ubicacion'],
+                    ':descripcion' => $evento['descripcion'],
+                ];
+                guardarPorClavePrimaria(
+                    $pdo,
+                    'SELECT id FROM eventos WHERE id = :id LIMIT 1',
+                    'INSERT INTO eventos (id, idEnvio, idOperador, tipo, fechaHora, ubicacion, descripcion) VALUES (:id, :idEnvio, :idOperador, :tipo, :fechaHora, :ubicacion, :descripcion)',
+                    'UPDATE eventos SET idEnvio = :idEnvio, idOperador = :idOperador, tipo = :tipo, fechaHora = :fechaHora, ubicacion = :ubicacion, descripcion = :descripcion WHERE id = :id',
+                    [':id' => $evento['id']],
+                    $fila
+                );
+            }
+        }
+
+        // 7. Tabla puente evento_paquete (reemplaza las relaciones de cada evento del XML).
+        $eliminarRelaciones = $pdo->prepare('DELETE FROM evento_paquete WHERE idEvento = :idEvento');
+        $insertarRelacion = $pdo->prepare(
+            'INSERT INTO evento_paquete (idEvento, codigoPaquete) VALUES (:idEvento, :codigoPaquete)'
+        );
+        foreach ($datos['envios'] as $envio) {
+            foreach ($envio['eventos'] as $evento) {
+                $eliminarRelaciones->execute([':idEvento' => $evento['id']]);
+                foreach ($evento['paquetes'] as $codigoPaquete) {
+                    $insertarRelacion->execute([
+                        ':idEvento' => $evento['id'],
+                        ':codigoPaquete' => $codigoPaquete,
+                    ]);
+                }
+            }
+        }
+
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw new RuntimeException(
+            'La persistencia MySQL falló. Si la transacción había comenzado, se revirtió por completo. ' . $error->getMessage(),
+            0,
+            $error
+        );
+    }
+}
+
 // --- Ejecución ---
 
 try {
     date_default_timezone_set($config['timezone']);
 
     $documento = validarXmlXsd($config['xml'], $config['xsd']);
+
     $datos = extraerDatosNormalizados($documento);
 
     $json = exportarJson($datos, $config['json']);
     echo $json . PHP_EOL;
 
-    // Verificamos compatibilidad con las columnas SQL antes de activar la carga.
-    validarCompatibilidadSql($datos, $config['timezone']);
-
     if ($persistirMySQL === true) {
-        crearConexionPDO($config);
-        error_log('Conexión PDO verificada; carga de tablas pendiente.');
+        persistirEnMySQL($datos, $config);
+        error_log('Persistencia MySQL completada correctamente.');
     } else {
-        error_log('Modo de prueba: JSON generado y compatibilidad SQL verificada; MySQL no fue contactado.');
+        error_log('Modo de prueba: JSON generado; MySQL no fue contactado.');
     }
 } catch (Throwable $error) {
     $mensaje = 'ERROR: ' . $error->getMessage() . PHP_EOL;
