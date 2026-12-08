@@ -1,78 +1,56 @@
-# ETL `empresaTransporte` (XML → XSD → JSON / MySQL)
+# Seguimiento de Envíos y Eventos Logísticos (Equipo 4)
 
-Script en PHP 8+ para validar documentos XML del dominio de transporte y logística contra su esquema XSD, normalizar la estructura jerárquica en un formato JSON limpio y persistir los datos de manera segura e idempotente en MySQL.
+Prototipo de integración de datos semiestructurados (**XML → JSON / MySQL**) desarrollado en PHP para la asignatura **Base de Datos II** (UNEG).
 
----
+El script `etl.php` valida un documento XML contra su esquema XSD, normaliza sus colecciones a una estructura uniforme en JSON y sincroniza los registros en una base de datos híbrida en MySQL dentro de una única transacción.
 
 ## Estructura del proyecto
 
-* `Esquema_XML.xml`: Documento fuente con los registros de clientes, rutas, envíos, paquetes, eventos y operadores.
-* `Esquema_XSD.xsd`: Esquema de validación estructural, tipos de datos y restricciones de valores.
-* `Esquema_SQL.sql`: Definición de la base de datos relacional/híbrida `empresaTransporte_db` en MySQL.
-* `etl_empresa_transporte.php`: Script orquestador en PHP (validación, transformación a JSON y carga transaccional vía PDO).
-* `salida_empresaTransporte.json`: Archivo generado automáticamente al ejecutar el script para inspección o consumo externo.
-
----
+* `Esquema_XML.xml`: Datos de prueba (clientes, rutas, operadores, envíos, paquetes y eventos).
+* `Esquema_XSD.xsd`: Contrato de validación (tipos estrictos, enumeraciones y referencias `ID` / `IDREF` / `IDREFS`).
+* `Esquema_SQL.sql`: Script DDL de la base de datos `empresaTransporte_db` (tablas relacionales + columna `JSON` en `clientes.telefonos`).
+* `etl.php`: Script ETL principal (validación, extracción DOM, exportación JSON y carga con PDO).
+* `salida_empresaTransporte.json`: Salida JSON generada al ejecutar el script.
 
 ## Requisitos
 
-* **PHP 8.0 o superior** con las extensiones:
-  * `ext-dom` y `ext-libxml` (habilitadas por defecto en la mayoría de instalaciones; en Fedora: `php-xml`).
-  * `ext-pdo_mysql` (requerida únicamente cuando se activa la persistencia en MySQL; en Fedora: `php-mysqlnd`).
-* **MySQL 8.0+** (opcional, solo necesario para la fase de persistencia en base de datos).
+* **PHP 8.1 o superior** con las extensiones `dom`, `libxml` y `pdo_mysql`.
+* **MySQL 8.0 o superior**.
 
----
+## Configuración
 
-## Uso rápido
+El script funciona con valores por defecto y permite sobrescribir rutas o credenciales mediante variables de entorno:
 
-### 1. Modo seguro (solo validación XSD y generación de JSON)
+| Variable | Valor por defecto | Descripción |
+| :--- | :--- | :--- |
+| `XML_PATH` | `./Esquema_XML.xml` | Ruta del documento XML de entrada. |
+| `XSD_PATH` | `./Esquema_XSD.xsd` | Ruta del esquema XSD. |
+| `JSON_OUTPUT_PATH` | `./salida_empresaTransporte.json` | Ruta del JSON de salida (`-` para imprimir solo en consola). |
+| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | Host y puerto de MySQL. |
+| `DB_NAME` | `empresaTransporte_db` | Nombre de la base de datos. |
+| `DB_USER` / `DB_PASS` | `root` / *(vacío)* | Credenciales de conexión. |
+| `APP_TIMEZONE` | `America/Caracas` | Zona horaria para normalizar fechas `DATETIME`. |
 
-Por defecto, el script tiene el interruptor `$persistirMySQL = false;`, por lo que **no requiere tener MySQL encendido** ni modifica la base de datos:
+> **Modo seguro:** Dentro de `etl.php`, cambiar `$persistirMySQL = false;` permite ejecutar únicamente la validación XML/XSD y la generación del JSON sin conectarse a MySQL.
 
-```bash
-php etl_empresa_transporte.php
-```
+## Pasos para ejecutar
 
-Esto validará `Esquema_XML.xml` contra `Esquema_XSD.xsd`, mostrará el JSON normalizado en consola y guardará/actualizará `salida_empresaTransporte.json`.
-
----
-
-### 2. Carga en MySQL (`empresaTransporte_db`)
-
-1. **Crear la base de datos y las tablas** (solo la primera vez):
-
+1. **Crear la base de datos y sus tablas:**
    ```bash
    mysql -u root -p < Esquema_SQL.sql
    ```
 
-2. **Activar el interruptor** en `etl_empresa_transporte.php`:
-
-   ```php
-   $persistirMySQL = true;
-   ```
-
-3. **Ejecutar pasando las credenciales por variables de entorno** (evitando guardar contraseñas en el código):
-
+2. **Ejecutar el proceso ETL:**
    ```bash
-   DB_USER=root DB_PASS='tu_contraseña' php etl_empresa_transporte.php
+   DB_PASS='tu_clave' php etl.php
    ```
+   *(Si tienes Xdebug activo y deseas ocultar el aviso de conexión, antepón `XDEBUG_MODE=off` al comando).*
 
-> **Nota:** La carga se ejecuta dentro de una única transacción (`beginTransaction` / `commit` / `rollBack`) y sincroniza los registros por clave primaria, por lo que puede reejecutarse de forma segura sin duplicar filas.
+## Datos de prueba y funciones principales
 
----
-
-## Variables de entorno soportadas
-
-Si las rutas o credenciales de tu entorno local difieren de los valores por defecto, puedes sobrescribirlas al ejecutar:
-
-| Variable | Descripción | Valor por defecto |
-| :--- | :--- | :--- |
-| `XML_PATH` | Ruta al archivo XML de entrada | `./Esquema_XML.xml` |
-| `XSD_PATH` | Ruta al esquema XSD de validación | `./Esquema_XSD.xsd` |
-| `JSON_OUTPUT_PATH` | Ruta del JSON de salida (`-` para solo consola) | `./salida_empresaTransporte.json` |
-| `DB_HOST` | Host del servidor MySQL | `127.0.0.1` |
-| `DB_PORT` | Puerto del servidor MySQL | `3306` |
-| `DB_NAME` | Nombre de la base de datos | `empresaTransporte_db` |
-| `DB_USER` | Usuario de MySQL | `root` |
-| `DB_PASS` | Contraseña de MySQL | *(vacía)* |
-| `APP_TIMEZONE` | Zona horaria para valores `DATETIME` | `America/Caracas` |
+* **Validación y seguridad XML:** Rechaza documentos con `DOCTYPE`/DTD, bloquea accesos de red (`LIBXML_NONET`) y valida siempre contra el XSD configurado. Para probar un **caso inválido**, ejecuta:
+  ```bash
+  XML_PATH=./ruta_xml_invalido.xml php etl.php
+  ```
+* **Normalización de colecciones (1 vs. N elementos):** En `Esquema_XML.xml`, `Env_02` tiene un único evento (`EVT_05`) y `Cliente_01` un único teléfono. Al recorrer el DOM de forma explícita, el JSON generado conserva `eventos`, `paquetes` y `telefonos` siempre como arreglos (`[...]`).
+* **Carga transaccional e idempotente:** Al ejecutar `etl.php` varias veces con los mismos datos, actualiza por clave primaria y sincroniza la tabla puente `evento_paquete` sin duplicar filas. Con los datos base se cargan: **3** clientes, **3** rutas, **2** operadores, **3** envíos, **4** paquetes, **10** eventos y **12** relaciones en `evento_paquete`.
