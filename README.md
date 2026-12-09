@@ -11,6 +11,8 @@ El script `etl.php` valida un documento XML contra su esquema XSD, normaliza sus
 * `Esquema_SQL.sql`: Script DDL de la base de datos `empresaTransporte_db` (tablas relacionales + columna `JSON` en `clientes.telefonos`).
 * `etl.php`: Script ETL principal (validación, extracción DOM, exportación JSON y carga con PDO).
 * `salida_empresaTransporte.json`: Salida JSON generada al ejecutar el script.
+* `consultas_xpath.php`: Consultas XPath sobre `Esquema_XML.xml` con `DOMXPath`.
+* `consultas_sql.sql`: Consultas SQL sobre la base ya cargada (filtro JSON y coherencia de estados).
 
 ## Requisitos
 
@@ -45,6 +47,20 @@ El script funciona con valores por defecto y permite sobrescribir rutas o creden
    DB_PASS='tu_clave' php etl.php
    ```
    *(Si tienes Xdebug activo y deseas ocultar el aviso de conexión, antepón `XDEBUG_MODE=off` al comando).*
+
+3. **Ejecutar las consultas XPath** (no requieren MySQL):
+   ```bash
+   php consultas_xpath.php
+   ```
+
+4. **Ejecutar las consultas SQL** (después del paso 2, con los datos ya cargados). En Windows PowerShell, desde la carpeta del proyecto:
+   ```powershell
+   & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p empresaTransporte_db
+   ```
+   Ingresar la contraseña y, dentro de MySQL:
+   ```sql
+   source consultas_sql.sql;
+   ```
 
 ## Datos de prueba y funciones principales
 
