@@ -10,8 +10,8 @@ $xpath = new DOMXPath($xml);
 
 echo "=== RESULTADOS DE LAS CONSULTAS XPATH ===\n\n";
 
-echo "1. Codigos de todos los paquetes:\n";
-$query1 = $xpath->query("//paquete/@codigoSeguimiento");
+echo "1. Envios con un solo evento (caso del reto):\n";
+$query1 = $xpath->query("//envio[count(eventos/evento) = 1]/@id");
 foreach ($query1 as $nodo) {
     echo "- " . $nodo->nodeValue . "\n";
 }
