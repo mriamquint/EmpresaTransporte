@@ -1,4 +1,4 @@
---Ejecutar después de cargar los datos con etl.php
+-- Ejecutar después de cargar los datos con etl.php
 
 USE empresaTransporte_db;
 
@@ -6,8 +6,8 @@ USE empresaTransporte_db;
 -- Resultado esperado: Cliente_02, 2 teléfonos
 
 SELECT id, nombre,
-       JSON_LENGTH(telefonos)  AS cantidad,
-       telefonos->>'$[0]'      AS telefono_principal
+       JSON_LENGTH(telefonos) AS cantidad,
+       telefonos->>'$[0]' AS telefono_principal
 FROM clientes
 WHERE JSON_LENGTH(telefonos) > 1;
 
