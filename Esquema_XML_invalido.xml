@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<empresaTransporte
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="Esquema_XSD.xsd"
+>
+
+  <clientes>
+    <cliente id="Cliente_01">
+      <nombre>Mariana Rondón</nombre>
+      <ci>26458912</ci>
+      <telefono>04127894512</telefono>
+    </cliente>
+    <cliente id="Cliente_02">
+      <nombre>Carlos Mendoza</nombre>
+      <ci>18934721</ci>
+      <telefono>04163321980</telefono>
+      <telefono>02418529630</telefono>
+    </cliente>
+    <cliente id="Cliente_03">
+      <nombre>Sofía Castellanos</nombre>
+      <ci>31045678</ci>
+      <telefono>04246190482</telefono>
+    </cliente>
+    <cliente id="Cliente_04">
+      <nombre>Andrés Salcedo</nombre>
+      <ci>22781340</ci>
+      <telefono>04146782319</telefono>
+    </cliente>
+  </clientes>
+
+  <rutas>
+    <ruta codigo="Ruta_01">
+      <origen>San Félix</origen>
+      <destino>Puerto Ordaz</destino>
+    </ruta>
+    <ruta codigo="Ruta_02">
+      <origen>Puerto Ordaz</origen>
+      <destino>San Félix</destino>
+    </ruta>
+    <ruta codigo="Ruta_03">
+      <origen>Puerto Ordaz</origen>
+      <destino>Merida</destino>
+    </ruta>
+  </rutas>
+
+  <envios>
+    <envio id="Env_01" ruta="Ruta_01">
+      <fechaSalida>2026-08-09</fechaSalida>
+      <fechaLlegada>2026-08-11</fechaLlegada>
+      <paquetes>
+        <paquete codigoSeguimiento="PQT_01" estado="ENTREGADO" remitente="Cliente_01" destinatario="Cliente_03">
+          <descripcion>Computadora</descripcion>
+          <peso unidad="kg">-2.0</peso>
+          <fechaCreacion>2026-08-09</fechaCreacion>
+          <fechaEntrega>2026-08-11</fechaEntrega>
+        </paquete>
+      </paquetes>
+      <eventos>
+        <evento id="EVT_01" tipo="RECEPCION" operador="OP_01" paquetes="PQT_01">
+          <fechaHora>2026-08-09T09:00:00</fechaHora>
+          <ubicacion>San Félix</ubicacion>
+        </evento>
+        <evento id="EVT_02" tipo="DESPACHO" operador="OP_01" paquetes="PQT_01">
+          <fechaHora>2026-08-09T14:00:00</fechaHora>
+          <ubicacion>San Félix</ubicacion>
+        </evento>
+        <evento id="EVT_03" tipo="EN_RUTA" operador="OP_01" paquetes="PQT_01">
+          <fechaHora>2026-08-10T12:23:00</fechaHora>
+          <ubicacion>San Félix</ubicacion>
+        </evento>
+        <evento id="EVT_04" tipo="ENTREGA" operador="OP_01" paquetes="PQT_01">
+          <fechaHora>2026-08-11T15:00:43</fechaHora>
+          <ubicacion>Puerto Ordaz</ubicacion>
+        </evento>
+      </eventos>
+    </envio>
+    <envio id="Env_02" ruta="Ruta_27">
+      <fechaSalida>2026-12-04</fechaSalida>
+      <paquetes>
+        <paquete codigoSeguimiento="PQT_02" estado="EXTRAVIADO" remitente="Cliente_03" destinatario="Cliente_02">
+          <descripcion>Computadora</descripcion>
+          <peso unidad="kg">2.0</peso>
+          <fechaCreacion>2026-12-03</fechaCreacion>
+        </paquete>
+      </paquetes>
+      <eventos>
+        <evento id="EVT_05" tipo="SUSPENDIDO" operador="OP_02" paquetes="PQT_02">
+          <fechaHora>2026-12-04T08:00:00</fechaHora>
+          <ubicacion>Puerto Ordaz</ubicacion>
+        </evento>
+      </eventos>
+    </envio>
+    <envio id="Env_03" ruta="Ruta_02">
+      <fechaSalida>01-12-2026</fechaSalida>
+      <fechaLlegada>2026-12-02</fechaLlegada>
+      <paquetes>
+        <paquete codigoSeguimiento="PQT_03" estado="DEVUELTO" remitente="Cliente_03" destinatario="Cliente_01">
+          <descripcion>Monitor 24 pulgadas</descripcion>
+          <peso unidad="kg">4.2</peso>
+          <fechaCreacion>2026-11-30</fechaCreacion>
+        </paquete>
+        <paquete codigoSeguimiento="PQT_04" estado="ENTREGADO" remitente="Cliente_03" destinatario="Cliente_01">
+          <descripcion>Audífonos inalámbricos</descripcion>
+          <peso unidad="kg">0.4</peso>
+          <fechaCreacion>2026-11-30</fechaCreacion>
+          <fechaEntrega>2026-12-02</fechaEntrega>
+        </paquete>
+      </paquetes>
+      <eventos>
+        <evento id="EVT_06" tipo="DESPACHO" operador="OP_02" paquetes="PQT_03 PQT_04">
+          <fechaHora>2026-12-01T08:30:00</fechaHora>
+          <ubicacion>Puerto Ordaz</ubicacion>
+          <descripcion>Despacho consolidado</descripcion>
+        </evento>
+        <evento id="EVT_07" tipo="INCIDENCIA" operador="OP_02" paquetes="PQT_03 PQT_04">
+          <fechaHora>2026-12-01T11:00:00</fechaHora>
+          <ubicacion>Puerto Ordaz</ubicacion>
+          <descripcion>Atraso por falla mecánica</descripcion>
+        </evento>
+        <evento id="EVT_08" tipo="ENTREGA" operador="OP_02" paquetes="PQT_04">
+          <fechaHora>2026-12-02T11:15:00</fechaHora>
+          <ubicacion>San Félix</ubicacion>
+        </evento>
+        <evento id="EVT_09" tipo="INCIDENCIA" operador="OP_01" paquetes="PQT_03">
+          <fechaHora>2026-12-02T11:40:00</fechaHora>
+          <ubicacion>San Félix</ubicacion>
+          <descripcion>Destinatario ausente</descripcion>
+        </evento>
+        <evento id="EVT_10" tipo="DEVOLUCION" operador="OP_01" paquetes="PQT_03">
+          <fechaHora>2026-12-03T16:40:00</fechaHora>
+          <ubicacion>Puerto Ordaz</ubicacion>
+          <descripcion>Devuelto al remitente</descripcion>
+        </evento>
+      </eventos>
+    </envio>
+  </envios>
+
+  <operadores>
+    <operador id="OP_01">
+      <nombre>Diego Villamizar</nombre>
+      <ci>15789234</ci>
+      <telefono>04149012345</telefono>
+    </operador>
+    <operador id="OP_02">
+      <nombre>Valeria Quintero</nombre>
+      <ci>27654321</ci>
+      <telefono>04265120987</telefono>
+    </operador>
+    <operador id="OP_03">
+      <nombre>Héctor Zambrano</nombre>
+      <ci>19482716</ci>
+      <telefono>04128451092</telefono>
+    </operador>
+  </operadores>
+
+</empresaTransporte>

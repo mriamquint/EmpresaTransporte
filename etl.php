@@ -2,13 +2,20 @@
 declare(strict_types=1);
 
 // Interruptor principal: en false solo valida y genera JSON; en true persiste en MySQL.
-$persistirMySQL = true;
+$persistirMySQL = false;
 
 // Rutas por defecto con respaldo para archivos descargados con sufijo (1).
 $xmlPorDefecto = __DIR__ . '/Esquema_XML.xml';
 if (!is_file($xmlPorDefecto) && is_file(__DIR__ . '/Esquema_XML(1).xml')) {
     $xmlPorDefecto = __DIR__ . '/Esquema_XML(1).xml';
 }
+
+// Ruta por defecto para prueba de seguridad del ETL con un Esquema XML con dato invalidos
+/*$xmlPorDefecto = __DIR__ . '/Esquema_XML_invalido.xml';
+if (!is_file($xmlPorDefecto) && is_file(__DIR__ . '/Esquema_XML_invalido(1).xml')) {
+    $xmlPorDefecto = __DIR__ . '/Esquema_XML_invalido(1).xml';
+}*/
+
 $xsdPorDefecto = __DIR__ . '/Esquema_XSD.xsd';
 if (!is_file($xsdPorDefecto) && is_file(__DIR__ . '/Esquema_XSD(1).xsd')) {
     $xsdPorDefecto = __DIR__ . '/Esquema_XSD(1).xsd';
