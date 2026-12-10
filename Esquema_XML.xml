@@ -9,29 +9,17 @@
     <cliente id="Cliente_01">
       <nombre>Jennifer López</nombre>
       <ci>28123456</ci>
-      <direccion>
-        <calle>11 de abril</calle>
-        <ciudad>San Félix</ciudad>
-      </direccion>
       <telefono>04240987654</telefono>
     </cliente>
     <cliente id="Cliente_02">
       <nombre>Pepe L'Pua</nombre>
       <ci>12345678</ci>
-      <direccion>
-        <calle>Pedregosa</calle>
-        <ciudad>Merida</ciudad>
-      </direccion>
       <telefono>04142345678</telefono>
       <telefono>04143456789</telefono>
     </cliente>
     <cliente id="Cliente_03">
       <nombre>Esteban Gutiérrez</nombre>
       <ci>30123456</ci>
-      <direccion>
-        <calle>Villa Asia</calle>
-        <ciudad>Puerto Ordaz</ciudad>
-      </direccion>
       <telefono>04249876543</telefono>
     </cliente>
   </clientes>

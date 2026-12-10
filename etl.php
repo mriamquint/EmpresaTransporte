@@ -221,7 +221,6 @@ function extraerDatosNormalizados(DOMDocument $documento): array
     // Clientes
     $contenedorClientes = obtenerHijo($raiz, 'clientes');
     foreach (obtenerHijos($contenedorClientes, 'cliente') as $clienteXml) {
-        $direccionXml = obtenerHijo($clienteXml, 'direccion');
         $telefonos = [];
         foreach (obtenerHijos($clienteXml, 'telefono') as $telefonoXml) {
             $telefonos[] = trim($telefonoXml->textContent);
@@ -231,10 +230,6 @@ function extraerDatosNormalizados(DOMDocument $documento): array
             'id'        => atributoObligatorio($clienteXml, 'id'),
             'nombre'    => textoHijo($clienteXml, 'nombre'),
             'ci'        => textoHijo($clienteXml, 'ci'),
-            'direccion' => [
-                'calle'  => textoHijo($direccionXml, 'calle'),
-                'ciudad' => textoHijo($direccionXml, 'ciudad'),
-            ],
             'telefonos' => array_values($telefonos),
         ];
     }
@@ -470,8 +465,6 @@ function validarCompatibilidadSql(array $datos, string $zonaHoraria): void
         validarLongitudSql($cliente['id'], 20, 'clientes.id');
         validarLongitudSql($cliente['nombre'], 100, 'clientes.nombre');
         validarLongitudSql($cliente['ci'], 10, 'clientes.ci');
-        validarLongitudSql($cliente['direccion']['calle'], 150, 'clientes.calle');
-        validarLongitudSql($cliente['direccion']['ciudad'], 80, 'clientes.ciudad');
         foreach ($cliente['telefonos'] as $telefono) {
             validarLongitudSql($telefono, 20, 'clientes.telefonos');
         }
@@ -591,15 +584,13 @@ function persistirEnMySQL(array $datos, array $config): void
                 ':id'        => $cliente['id'],
                 ':nombre'    => $cliente['nombre'],
                 ':ci'        => $cliente['ci'],
-                ':calle'     => $cliente['direccion']['calle'],
-                ':ciudad'    => $cliente['direccion']['ciudad'],
                 ':telefonos' => $telefonosJson,
             ];
             guardarPorClavePrimaria(
                 $pdo,
                 'SELECT id FROM clientes WHERE id = :id LIMIT 1',
-                'INSERT INTO clientes (id, nombre, ci, calle, ciudad, telefonos) VALUES (:id, :nombre, :ci, :calle, :ciudad, :telefonos)',
-                'UPDATE clientes SET nombre = :nombre, ci = :ci, calle = :calle, ciudad = :ciudad, telefonos = :telefonos WHERE id = :id',
+                'INSERT INTO clientes (id, nombre, ci, telefonos) VALUES (:id, :nombre, :ci, :telefonos)',
+                'UPDATE clientes SET nombre = :nombre, ci = :ci, telefonos = :telefonos WHERE id = :id',
                 [':id' => $cliente['id']],
                 $fila
             );

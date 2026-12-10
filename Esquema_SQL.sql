@@ -4,8 +4,6 @@ CREATE TABLE clientes(
     id VARCHAR(20) PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL,
     ci VARCHAR(10) NOT NULL UNIQUE,
-    calle VARCHAR(150) NOT NULL,
-    ciudad VARCHAR(80) NOT NULL,
     telefonos JSON NOT NULL
 );
 

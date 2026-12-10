@@ -40,14 +40,6 @@
                   <xs:sequence>
                     <xs:element name="nombre" type="xs:string"/>
                     <xs:element name="ci" type="xs:string"/>
-                    <xs:element name="direccion">
-                      <xs:complexType>
-                        <xs:sequence>
-                          <xs:element name="calle" type="xs:string"/>
-                          <xs:element name="ciudad" type="xs:string"/>
-                        </xs:sequence>
-                      </xs:complexType>
-                    </xs:element>
                     <xs:element name="telefono" type="xs:string" maxOccurs="unbounded"/>
                   </xs:sequence>
                   <xs:attribute name="id" type="xs:ID" use="required"/>
